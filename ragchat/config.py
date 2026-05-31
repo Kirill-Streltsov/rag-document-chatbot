@@ -18,6 +18,11 @@ from dataclasses import dataclass, field, replace
 from typing import Literal
 
 Backend = Literal["huggingface", "openai"]
+# The LLM has one more option than the embeddings: Groq serves open models on a
+# free tier through an OpenAI-compatible API, but has no embedding endpoint.
+LLMBackend = Literal["groq", "huggingface", "openai"]
+
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 
 
 def _get(name: str, default: str) -> str:
@@ -33,8 +38,11 @@ class Config:
     # --- backend selection -------------------------------------------------
     # "huggingface" keeps the demo fully free (local embeddings + free hosted
     # LLM); "openai" is the drop-in premium alternative documented in the README.
+    # From the environment, the LLM defaults to "groq" when a GROQ_API_KEY is
+    # set: HF's free inference credit is tiny and runs out (402), Groq's free
+    # tier is only rate-limited.
     embedding_backend: Backend = "huggingface"
-    llm_backend: Backend = "huggingface"
+    llm_backend: LLMBackend = "huggingface"
 
     # --- HuggingFace models ------------------------------------------------
     # Small, fast, 384-dim sentence embedder - runs locally on CPU, no key.
@@ -46,6 +54,11 @@ class Config:
     # HF_CHAT_MODEL - see README for alternatives.
     hf_chat_model: str = "openai/gpt-oss-20b"
     hf_token: str = ""
+
+    # --- Groq (free tier, OpenAI-compatible) -------------------------------
+    # Same open model as the HF default, so answers stay comparable.
+    groq_chat_model: str = "openai/gpt-oss-20b"
+    groq_api_key: str = ""
 
     # --- OpenAI models (optional) -----------------------------------------
     openai_embedding_model: str = "text-embedding-3-small"
@@ -67,13 +80,16 @@ class Config:
     @classmethod
     def from_env(cls) -> Config:
         """Build a Config from environment variables and Streamlit secrets."""
+        groq_api_key = _get("GROQ_API_KEY", "")
         return cls(
             embedding_backend=_get("EMBEDDING_BACKEND", cls.embedding_backend),  # type: ignore[arg-type]
-            llm_backend=_get("LLM_BACKEND", cls.llm_backend),  # type: ignore[arg-type]
+            llm_backend=_get("LLM_BACKEND", "groq" if groq_api_key else cls.llm_backend),  # type: ignore[arg-type]
             hf_embedding_model=_get("HF_EMBEDDING_MODEL", cls.hf_embedding_model),
             hf_chat_model=_get("HF_CHAT_MODEL", cls.hf_chat_model),
             # Accept the common aliases people set on hosting platforms.
             hf_token=_get("HF_TOKEN", _get("HUGGINGFACEHUB_API_TOKEN", "")),
+            groq_chat_model=_get("GROQ_CHAT_MODEL", cls.groq_chat_model),
+            groq_api_key=groq_api_key,
             openai_embedding_model=_get("OPENAI_EMBEDDING_MODEL", cls.openai_embedding_model),
             openai_chat_model=_get("OPENAI_CHAT_MODEL", cls.openai_chat_model),
             openai_api_key=_get("OPENAI_API_KEY", ""),
@@ -103,6 +119,11 @@ class Config:
             problems.append("LLM backend is 'openai' but OPENAI_API_KEY is not set.")
         if self.embedding_backend == "openai" and not self.openai_api_key:
             problems.append("Embedding backend is 'openai' but OPENAI_API_KEY is not set.")
+        if self.llm_backend == "groq" and not self.groq_api_key:
+            problems.append(
+                "LLM backend is 'groq' but GROQ_API_KEY is not set. Get a free key "
+                "at https://console.groq.com/keys."
+            )
         if self.llm_backend == "huggingface" and not self.hf_token:
             problems.append(
                 "LLM backend is 'huggingface' but no HF token is set "

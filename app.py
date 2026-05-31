@@ -4,8 +4,9 @@ Upload one or more PDFs, build a FAISS index over them, then chat with a
 retrieval-augmented model that answers only from the document.
 
 Runs on the free stack by default (local HuggingFace embeddings + a free hosted
-HuggingFace LLM). Visitors need no key: the app's HF token lives in server-side
-secrets. An OpenAI backend is one toggle away for anyone with a key.
+LLM on Groq, or on HuggingFace if only an HF token is set). Visitors need no
+key: the app's key lives in server-side secrets. An OpenAI backend is one toggle
+away for anyone with a key.
 """
 
 from __future__ import annotations
@@ -52,7 +53,10 @@ def _export_secrets_to_env() -> None:
 load_dotenv()
 _export_secrets_to_env()
 BASE_CFG = Config.from_env()
-DEFAULT_HF_TOKEN = BASE_CFG.hf_token
+# The hosted LLM used when the OpenAI toggle is off.
+FREE_LLM = BASE_CFG.llm_backend if BASE_CFG.llm_backend != "openai" else (
+    "groq" if BASE_CFG.groq_api_key else "huggingface"
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -70,27 +74,28 @@ def get_embeddings(backend: str, hf_model: str, openai_model: str, openai_key: s
     )
 
 
+# Config fields holding each LLM backend's (model, key).
+LLM_FIELDS = {
+    "groq": ("groq_chat_model", "groq_api_key"),
+    "huggingface": ("hf_chat_model", "hf_token"),
+    "openai": ("openai_chat_model", "openai_api_key"),
+}
+
+
+def llm_model_and_key(cfg: Config) -> tuple[str, str]:
+    model_field, key_field = LLM_FIELDS[cfg.llm_backend]
+    return getattr(cfg, model_field), getattr(cfg, key_field)
+
+
 @st.cache_resource(show_spinner=False)
-def get_llm(
-    backend: str,
-    hf_model: str,
-    openai_model: str,
-    temperature: float,
-    max_new_tokens: int,
-    hf_token: str,
-    openai_key: str,
-):
-    return build_llm(
-        Config(
-            llm_backend=backend,  # type: ignore[arg-type]
-            hf_chat_model=hf_model,
-            openai_chat_model=openai_model,
-            temperature=temperature,
-            max_new_tokens=max_new_tokens,
-            hf_token=hf_token,
-            openai_api_key=openai_key,
-        )
+def get_llm(backend: str, model: str, temperature: float, max_new_tokens: int, key: str):
+    model_field, key_field = LLM_FIELDS[backend]
+    cfg = Config(
+        llm_backend=backend,  # type: ignore[arg-type]
+        temperature=temperature,
+        max_new_tokens=max_new_tokens,
     )
+    return build_llm(cfg.with_overrides(**{model_field: model, key_field: key}))
 
 
 # --------------------------------------------------------------------------- #
@@ -102,19 +107,28 @@ def sidebar() -> Config:
     use_openai = st.sidebar.toggle(
         "Use OpenAI instead of the free stack",
         value=BASE_CFG.llm_backend == "openai",
-        help="Off = free HuggingFace stack (no key needed). On = OpenAI (bring your own key).",
+        help="Off = free stack: local embeddings + a free hosted LLM (no key needed). "
+        "On = OpenAI (bring your own key).",
     )
 
     openai_key = ""
-    hf_token = DEFAULT_HF_TOKEN
+    hf_token = BASE_CFG.hf_token
+    groq_key = BASE_CFG.groq_api_key
     if use_openai:
         backend = "openai"
         openai_key = st.sidebar.text_input(
             "OpenAI API key", type="password", value=BASE_CFG.openai_api_key
         ).strip()
     else:
-        backend = "huggingface"
-        if not DEFAULT_HF_TOKEN:
+        backend = FREE_LLM
+        if backend == "groq" and not groq_key:
+            groq_key = st.sidebar.text_input(
+                "Groq API key (free)",
+                type="password",
+                help="The hosted demo already has one. Running locally? Paste a free "
+                "key from console.groq.com/keys.",
+            ).strip()
+        elif backend == "huggingface" and not hf_token:
             hf_token = st.sidebar.text_input(
                 "HuggingFace token (free)",
                 type="password",
@@ -144,13 +158,15 @@ def sidebar() -> Config:
     # Everything not exposed in the sidebar (model names, max_new_tokens, ...)
     # keeps the value from the environment / secrets.
     return BASE_CFG.with_overrides(
-        embedding_backend=backend,
+        # Embeddings run locally on the free stack whichever hosted LLM is used.
+        embedding_backend="openai" if use_openai else "huggingface",
         llm_backend=backend,
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap,
         top_k=top_k,
         temperature=temperature,
         hf_token=hf_token,
+        groq_api_key=groq_key,
         openai_api_key=openai_key,
     )
 
@@ -264,14 +280,9 @@ def main() -> None:
         with st.chat_message("assistant"):
             try:
                 with st.spinner("Thinking..."):
+                    model, key = llm_model_and_key(cfg)
                     llm = get_llm(
-                        cfg.llm_backend,
-                        cfg.hf_chat_model,
-                        cfg.openai_chat_model,
-                        cfg.temperature,
-                        cfg.max_new_tokens,
-                        cfg.hf_token,
-                        cfg.openai_api_key,
+                        cfg.llm_backend, model, cfg.temperature, cfg.max_new_tokens, key
                     )
                     retriever = build_retriever(st.session_state.store, cfg.top_k)
                     chain = build_qa_chain(llm, retriever)
@@ -300,13 +311,23 @@ def _render_sources(sources: list[dict]) -> None:
 
 def _friendly_error(e: Exception, cfg: Config) -> str:
     text = str(e)
+    if cfg.llm_backend == "groq" and not cfg.groq_api_key:
+        return (
+            "No Groq API key configured. The hosted demo has one; running "
+            "locally, paste a free key in the sidebar (console.groq.com/keys)."
+        )
     if cfg.llm_backend == "huggingface" and not cfg.hf_token:
         return (
             "No HuggingFace token configured. The hosted demo has one; running "
             "locally, paste a free token in the sidebar (huggingface.co/settings/tokens)."
         )
+    if cfg.llm_backend == "huggingface" and "402" in text:
+        return (
+            "The free HuggingFace inference credit for this month is used up. "
+            "Set GROQ_API_KEY (free at console.groq.com/keys) to use Groq instead."
+        )
     if "rate" in text.lower() or "429" in text:
-        return "The free HuggingFace inference tier is rate-limited right now - try again in a moment."
+        return "The free LLM tier is rate-limited right now - try again in a moment."
     if cfg.llm_backend == "openai" and not cfg.openai_api_key:
         return "OpenAI selected but no API key provided. Paste your key in the sidebar."
     return f"Could not generate an answer: {text}"

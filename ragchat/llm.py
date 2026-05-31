@@ -10,15 +10,17 @@ from __future__ import annotations
 
 from langchain_core.language_models import BaseChatModel
 
-from .config import Config
+from .config import GROQ_BASE_URL, Config
 
 
 def build_llm(cfg: Config) -> BaseChatModel:
     """Build the chat model for the configured backend.
 
-    - ``huggingface``: free hosted model via the HF Inference API (needs a free
-      HF token; visitors to the demo need nothing - the token lives in the app's
+    - ``groq``: free hosted model on Groq's OpenAI-compatible API (needs a free
+      Groq key; visitors to the demo need nothing - the key lives in the app's
       server-side secrets).
+    - ``huggingface``: hosted model via HF Inference Providers (free token, but
+      the free monthly credit is small and answers fail with 402 once it's gone).
     - ``openai``: OpenAI chat model (requires ``openai_api_key``).
     """
     if cfg.llm_backend == "openai":
@@ -34,6 +36,25 @@ def build_llm(cfg: Config) -> BaseChatModel:
             temperature=cfg.temperature,
             api_key=cfg.openai_api_key,
             max_tokens=cfg.max_new_tokens,
+        )
+
+    if cfg.llm_backend == "groq":
+        from langchain_openai import ChatOpenAI
+
+        if not cfg.groq_api_key:
+            raise ValueError(
+                "llm_backend='groq' requires a Groq API key. Create a free one at "
+                "https://console.groq.com/keys and set GROQ_API_KEY."
+            )
+        return ChatOpenAI(
+            model=cfg.groq_chat_model,
+            temperature=cfg.temperature,
+            api_key=cfg.groq_api_key,
+            base_url=GROQ_BASE_URL,
+            max_tokens=cfg.max_new_tokens,
+            # gpt-oss reasons before answering and those tokens count against
+            # max_tokens; extracting from retrieved context needs little of it.
+            reasoning_effort="low" if cfg.groq_chat_model.startswith("openai/gpt-oss") else None,
         )
 
     if cfg.llm_backend == "huggingface":

@@ -1,11 +1,16 @@
 """End-to-end smoke test of the FULL live stack (real embeddings + real LLM).
 
 Unlike the pytest suite (which is offline and uses fakes), this actually calls
-the configured LLM, so it needs a token. Use it to confirm the deployed demo
-will work - run it once after setting your HuggingFace token:
+the configured LLM, so it needs a key. Use it to confirm the deployed demo
+will work - run it once after setting your Groq key:
+
+    export GROQ_API_KEY=gsk_xxx            # free key: console.groq.com/keys
+    python scripts/smoke_end_to_end.py
+
+Or the Hugging Face route (small free monthly credit):
 
     export HF_TOKEN=hf_xxx                 # free token: huggingface.co/settings/tokens
-    python scripts/smoke_end_to_end.py
+    LLM_BACKEND=huggingface python scripts/smoke_end_to_end.py
 
 Or verify the OpenAI backend instead:
 
@@ -50,7 +55,10 @@ def main() -> int:
         return 2
 
     print(f"Backends: embeddings={cfg.embedding_backend}, llm={cfg.llm_backend}")
-    print(f"LLM model: {cfg.openai_chat_model if cfg.llm_backend=='openai' else cfg.hf_chat_model}\n")
+    model = {"openai": cfg.openai_chat_model, "groq": cfg.groq_chat_model}.get(
+        cfg.llm_backend, cfg.hf_chat_model
+    )
+    print(f"LLM model: {model}\n")
 
     from ragchat.llm import build_llm  # local import keeps config errors cheap
 

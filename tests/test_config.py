@@ -23,6 +23,26 @@ def test_from_env_reads_overrides(monkeypatch):
     assert cfg.hf_token == "hf_xyz"
 
 
+def test_from_env_picks_groq_when_key_is_set(monkeypatch):
+    monkeypatch.delenv("LLM_BACKEND", raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_xyz")
+    cfg = Config.from_env()
+    assert cfg.llm_backend == "groq"
+    assert cfg.groq_api_key == "gsk_xyz"
+    assert cfg.embedding_backend == "huggingface"
+
+
+def test_from_env_explicit_llm_backend_beats_groq_key(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_xyz")
+    monkeypatch.setenv("LLM_BACKEND", "huggingface")
+    assert Config.from_env().llm_backend == "huggingface"
+
+
+def test_validate_flags_missing_groq_key():
+    problems = Config(llm_backend="groq", groq_api_key="").validate()
+    assert any("GROQ_API_KEY" in p for p in problems)
+
+
 def test_empty_env_falls_back_to_default(monkeypatch):
     monkeypatch.setenv("CHUNK_SIZE", "   ")  # whitespace treated as unset
     assert Config.from_env().chunk_size == Config().chunk_size

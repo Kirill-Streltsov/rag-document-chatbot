@@ -33,6 +33,18 @@ def test_llm_hf_without_token_raises():
         build_llm(Config(llm_backend="huggingface", hf_token=""))
 
 
+def test_llm_groq_without_key_raises():
+    with pytest.raises(ValueError, match="Groq API key"):
+        build_llm(Config(llm_backend="groq", groq_api_key=""))
+
+
+def test_llm_groq_uses_openai_compatible_endpoint():
+    llm = build_llm(Config(llm_backend="groq", groq_api_key="gsk_test"))
+    assert llm.openai_api_base == "https://api.groq.com/openai/v1"
+    assert llm.model_name == "openai/gpt-oss-20b"
+    assert llm.reasoning_effort == "low"
+
+
 def test_llm_unknown_backend_raises():
     with pytest.raises(ValueError, match="Unknown llm_backend"):
         build_llm(Config(llm_backend="bogus"))  # type: ignore[arg-type]
