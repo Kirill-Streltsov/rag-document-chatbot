@@ -45,8 +45,10 @@ class Config:
     llm_backend: LLMBackend = "huggingface"
 
     # --- HuggingFace models ------------------------------------------------
-    # Small, fast, 384-dim sentence embedder - runs locally on CPU, no key.
-    hf_embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    # Small (118M), 384-dim multilingual retrieval embedder - runs locally on
+    # CPU, no key. Replaced the English-only all-MiniLM-L6-v2, which retrieved
+    # near-random chunks for non-English documents (see docs/EXPERIMENTS.md).
+    hf_embedding_model: str = "intfloat/multilingual-e5-small"
     # Instruction-tuned chat model served via the free HF Inference Providers.
     # Non-gated (Apache-2.0) so a fresh free token works without a license
     # click, and served by many providers (groq, together, novita, ...) so it
