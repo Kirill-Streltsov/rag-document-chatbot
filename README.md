@@ -76,7 +76,8 @@ The tests use fake models, so they run without any API keys.
 ```
 app.py            Streamlit UI
 ragchat/          the pipeline: config, ingest, embeddings, llm, chain
-scripts/          sample PDF generator + a small retrieval experiment
+scripts/          sample PDF generator, a small retrieval experiment and a
+                  keep-awake script that stops the demos from sleeping
 tests/            unit tests
 ```
 
