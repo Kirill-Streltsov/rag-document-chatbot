@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   wake:
-    runs-on: ubuntu-latest
+    # Playwright 1.52 has no chromium build for ubuntu 26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
