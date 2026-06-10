@@ -29,6 +29,8 @@ from ragchat.embeddings import build_embeddings
 from ragchat.ingest import build_vectorstore, load_pdf, split_documents
 
 PDF = Path(__file__).resolve().parents[1] / "sample_docs" / "acme_annual_report_2024.pdf"
+# Russian document for the embedding-model comparison (scripts/make_sample_pdf_ru.py).
+PDF_RU = PDF.with_name("ml_projects_review_ru.pdf")
 
 # (question, gold substring that must appear in a retrieved chunk)
 QA_SET: list[tuple[str, str]] = [
@@ -50,6 +52,36 @@ QA_SET: list[tuple[str, str]] = [
     ("Who chairs the supervisory board?", "Anke Vogel"),
 ]
 
+# Russian questions over the Russian document.
+QA_SET_RU: list[tuple[str, str]] = [
+    ("Сколько ML-проектов завершила команда и какие?", "три ML-проекта"),
+    ("Какой ROC-AUC у модели оттока?", "0,84"),
+    ("Какая модель лучше всего прогнозировала продажи?", "MAPE 11"),
+    ("Кто руководил проектом прогнозирования продаж?", "Ольга Смирнова"),
+    ("Как устроен чат-бот по документам?", "FAISS"),
+    ("Какие признаки важнее всего для оттока?", "тип контракта"),
+    ("Как откалибровать вероятности?", "изотоническую"),
+    ("Какая доля клиентов уходит?", "27 процентов"),
+    ("Как проверяют качество прогноза временного ряда?", "скользящим окном"),
+    ("Сколько стоили проекты?", "3,2 миллиона"),
+]
+
+# German questions over the English report (cross-lingual).
+QA_SET_DE: list[tuple[str, str]] = [
+    ("Wie hoch war der Gesamtumsatz 2024?", "84.6 million"),
+    ("Wer ist der Geschäftsführer (CEO)?", "Jane Doe"),
+    ("Wie viele Mitarbeiter gab es Ende 2024?", "512"),
+    ("Wie lange hält der Akku des AR-7?", "11 hours"),
+    ("Welcher Anteil des Umsatzes kam aus Deutschland?", "46 percent"),
+    ("Wann wurde das Unternehmen gegründet?", "2011"),
+]
+
+EMBEDDING_MODELS = [
+    "sentence-transformers/all-MiniLM-L6-v2",
+    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+    "intfloat/multilingual-e5-small",
+]
+
 
 def _rank_of_hit(retriever, question: str, gold: str) -> int | None:
     """1-indexed rank of the first retrieved chunk containing ``gold``."""
@@ -60,21 +92,28 @@ def _rank_of_hit(retriever, question: str, gold: str) -> int | None:
     return None
 
 
-def evaluate(embeddings, chunk_size: int, chunk_overlap: int, k: int) -> tuple[float, float, int]:
+def evaluate(
+    embeddings,
+    chunk_size: int,
+    chunk_overlap: int,
+    k: int,
+    pdf: Path = PDF,
+    qa_set: list[tuple[str, str]] = QA_SET,
+) -> tuple[float, float, int]:
     """Return (recall@k, MRR, n_chunks) for one configuration."""
-    pages = load_pdf(PDF)
+    pages = load_pdf(pdf)
     chunks = split_documents(pages, chunk_size, chunk_overlap)
     store = build_vectorstore(chunks, embeddings)
     retriever = store.as_retriever(search_kwargs={"k": k})
 
     hits = 0
     rr_sum = 0.0
-    for question, gold in QA_SET:
+    for question, gold in qa_set:
         rank = _rank_of_hit(retriever, question, gold)
         if rank is not None:
             hits += 1
             rr_sum += 1.0 / rank
-    n = len(QA_SET)
+    n = len(qa_set)
     return hits / n, rr_sum / n, len(chunks)
 
 
@@ -114,6 +153,20 @@ def main() -> None:
         recall, mrr, n = evaluate(embeddings, 1000, 150, k=k)
         rows.append([str(k), f"{recall:.2f}", f"{mrr:.2f}"])
     print(_table(["k", "recall@k", "MRR"], rows), "\n")
+
+    # Experiment 4 - embedding model, across languages (defaults: 1000/150/4)
+    print("### Experiment 4 - embedding model (chunk_size=1000, overlap=150, k=4)\n")
+    rows = []
+    for model in EMBEDDING_MODELS:
+        emb = build_embeddings(Config(embedding_backend="huggingface", hf_embedding_model=model))
+        row = [model.split("/")[-1]]
+        for pdf, qa_set in ((PDF, QA_SET), (PDF_RU, QA_SET_RU), (PDF, QA_SET_DE)):
+            recall, mrr, _ = evaluate(emb, 1000, 150, 4, pdf, qa_set)
+            row.append(f"{recall:.2f} / {mrr:.2f}")
+        rows.append(row)
+    header = ["model", "EN -> EN", "RU -> RU", "DE -> EN"]
+    print(_table(header, rows))
+    print("(recall@4 / MRR; question language -> document language)\n")
 
 
 if __name__ == "__main__":
