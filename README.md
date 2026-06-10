@@ -26,7 +26,9 @@ flowchart LR
     FAISS --> Retrieve --> Prompt --> LLM --> Answer
 ```
 
-By default it runs for free: embeddings run locally (sentence-transformers) and
+By default it runs for free: embeddings run locally (`multilingual-e5-small`
+via sentence-transformers, so documents and questions can be in English,
+German, Russian and ~90 other languages) and
 the LLM is `gpt-oss-20b` on Groq's free tier. It can also use the same model
 through Hugging Face Inference Providers, but the free monthly credit there is
 small and requests fail with `402 Payment Required` once it is used up, so Groq
@@ -94,5 +96,6 @@ chunks in `docs/EXPERIMENTS.md`.
   checked afterwards, and the retrieval benchmark covers one small document.
 - The free Groq tier is rate-limited per minute and per day, so a burst of
   questions can briefly get a "try again" message.
-- The default embedding model (all-MiniLM-L6-v2) is English-only; use a
-  multilingual one for other languages.
+- Overview questions ("list every project in the document") are hard for
+  RAG: only the 4 most similar chunks reach the LLM, so an answer that is
+  spread over many pages comes back incomplete. Raise k in the sidebar for those.
