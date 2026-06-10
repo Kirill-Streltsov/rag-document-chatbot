@@ -12,8 +12,10 @@ user's uploaded document(s).
 
 Rules:
 - Answer ONLY using the context below. Do not use outside knowledge.
-- If the answer is not contained in the context, say exactly:
-  "I couldn't find that in the document." Do not guess or fabricate.
+- Answer in the language of the question, even if the document is in another
+  language.
+- If the answer is not contained in the context, say that you couldn't find it
+  in the document (in the language of the question). Do not guess or fabricate.
 - Be concise and factual. When useful, quote short phrases from the context.
 - If the question is ambiguous, answer for the most likely interpretation and
   say what you assumed.
