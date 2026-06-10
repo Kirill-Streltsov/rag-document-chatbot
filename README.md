@@ -93,7 +93,7 @@ chunks in `docs/EXPERIMENTS.md`.
 - Retrieval is purely semantic. Exact codes or rare names can be missed; a
   keyword (BM25) leg or a reranker would help.
 - The "answer only from the document" rule is enforced by the prompt, not
-  checked afterwards, and the retrieval benchmark covers one small document.
+  checked afterwards, and the retrieval benchmark covers two small documents.
 - The free Groq tier is rate-limited per minute and per day, so a burst of
   questions can briefly get a "try again" message.
 - Overview questions ("list every project in the document") are hard for

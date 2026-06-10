@@ -116,7 +116,7 @@ three question sets:
 
 - **EN -> EN:** the 16 English questions over the Acme report.
 - **RU -> RU:** 10 Russian questions over `sample_docs/ml_projects_review_ru.pdf`,
-  a 10-page fictional Russian report padded with generic notes (20 chunks).
+  a 10-page fictional Russian report padded with generic notes (17 chunks).
 - **DE -> EN:** 6 German questions over the English Acme report.
 
 recall@4 / MRR:
@@ -131,8 +131,9 @@ recall@4 / MRR:
 model fixes Russian but loses on English, because it was trained to match
 sentences with the same meaning, not questions with the passages that answer
 them. `multilingual-e5-small` is trained for exactly that (with "query: " and
-"passage: " prefixes, which `ragchat/embeddings.py` adds) and is best or tied
-on all three sets.
+"passage: " prefixes, which `ragchat/embeddings.py` adds) and has the best or
+tied-best recall on all three sets (MiniLM's English MRR is a touch higher,
+0.74 vs 0.72, which is within noise here).
 
 **Decision:** default embedding model **`intfloat/multilingual-e5-small`**. It
 has the same 384 dimensions as MiniLM; the cost is a larger download (~470 MB vs
@@ -155,9 +156,9 @@ environment variables or the Streamlit sidebar.
 - Retrieval recall ≠ answer correctness; it's an upper bound. End-to-end answer
   grading would need an LLM-as-judge pass, which is out of scope for a
   key-free, offline benchmark.
-- The benchmark is small and single-document. The **method** (labeled set,
-  recall@k + MRR, isolate retrieval) is what transfers; the exact numbers would
-  be re-measured on a real target corpus.
+- The benchmark is small: one 3-page English report and one 10-page Russian
+  one. The **method** (labeled set, recall@k + MRR, isolate retrieval) is what
+  transfers; the exact numbers would be re-measured on a real target corpus.
 - The embedding model moved recall far more than any chunking tweak
   (Experiment 4), which is why it is swappable. For domain-specific corpora a
   larger or specialized model would likely help again.

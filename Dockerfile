@@ -29,7 +29,7 @@ USER appuser
 # Bake the embedding model into the image so the first question needs no
 # download at runtime (faster, and works even if the Hub is slow).
 RUN python -c "from sentence_transformers import SentenceTransformer; \
-    SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
+    SentenceTransformer('intfloat/multilingual-e5-small')"
 
 EXPOSE 8501
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
