@@ -27,7 +27,10 @@ flowchart LR
 ```
 
 By default it runs for free: embeddings run locally (sentence-transformers) and
-the LLM is a free hosted model on Hugging Face. You can switch to OpenAI from the
+the LLM is `gpt-oss-20b` on Groq's free tier. It can also use the same model
+through Hugging Face Inference Providers, but the free monthly credit there is
+small and requests fail with `402 Payment Required` once it is used up, so Groq
+is the default whenever `GROQ_API_KEY` is set. You can switch to OpenAI from the
 sidebar if you have a key.
 
 Settings (models, chunking, top-k) are read from environment variables, a local
@@ -43,8 +46,8 @@ cd rag-document-chatbot
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# free token for the hosted LLM: https://huggingface.co/settings/tokens
-export HF_TOKEN=hf_xxxxxxxx
+# free key for the hosted LLM: https://console.groq.com/keys
+export GROQ_API_KEY=gsk_xxxxxxxx
 
 streamlit run app.py
 ```
@@ -56,7 +59,7 @@ With Docker:
 
 ```bash
 docker build -t rag-chatbot .
-docker run -p 8501:8501 -e HF_TOKEN=hf_xxxxxxxx rag-chatbot
+docker run -p 8501:8501 -e GROQ_API_KEY=gsk_xxxxxxxx rag-chatbot
 ```
 
 ## Tests
@@ -89,5 +92,7 @@ chunks in `docs/EXPERIMENTS.md`.
   keyword (BM25) leg or a reranker would help.
 - The "answer only from the document" rule is enforced by the prompt, not
   checked afterwards, and the retrieval benchmark covers one small document.
+- The free Groq tier is rate-limited per minute and per day, so a burst of
+  questions can briefly get a "try again" message.
 - The default embedding model (all-MiniLM-L6-v2) is English-only; use a
   multilingual one for other languages.
